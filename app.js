@@ -15,9 +15,9 @@
   PERIODS.forEach(function (p, i) {
     var b = document.createElement("button");
     b.type = "button";
-    b.role = "tab";
     b.setAttribute("role", "tab");
     b.id = "tab-" + p.value;
+    b.setAttribute("aria-controls", "period-title");
     b.textContent = p.label;
     b.addEventListener("click", function () { showPeriod(i, false); });
     b.addEventListener("keydown", function (e) {
@@ -47,6 +47,9 @@
     var tb = tabs[currentIndex];
     periodsEl.scrollTo({ left: tb.offsetLeft - (periodsEl.clientWidth - tb.offsetWidth) / 2, behavior: "smooth" });
     titleEl.textContent = p.label;
+    titleEl.setAttribute("aria-labelledby", "tab-" + p.value);
+    var introEl = document.getElementById("period-intro");
+    if (introEl) introEl.textContent = p.intro || "";
     var events = EVENTS[p.value] || [];
     countEl.textContent = events.length + " étape" + (events.length > 1 ? "s" : "");
     timelineEl.innerHTML = "";
@@ -54,7 +57,19 @@
       var li = document.createElement("li");
       li.style.animationDelay = (k * 40) + "ms";
       var h = document.createElement("h4");
-      h.textContent = ev.title;
+      var parts = splitTitle(ev.title);
+      if (parts.date) {
+        var dt = document.createElement("span");
+        dt.className = "tl-date";
+        dt.textContent = parts.date;
+        var tt = document.createElement("span");
+        tt.className = "tl-title";
+        tt.textContent = parts.text;
+        h.appendChild(dt);
+        h.appendChild(tt);
+      } else {
+        h.textContent = ev.title;
+      }
       var d = document.createElement("p");
       d.textContent = ev.detail;
       li.appendChild(h);
@@ -63,12 +78,14 @@
     });
     prevBtn.disabled = currentIndex === 0;
     nextBtn.disabled = currentIndex === PERIODS.length - 1;
-    if (scroll) document.getElementById("frise").scrollIntoView({ behavior: "smooth" });
+    if (scroll) {
+    var tabsTop = periodsEl.getBoundingClientRect().top;
+    if (tabsTop < 0 || tabsTop > window.innerHeight * 0.6) document.getElementById("frise").scrollIntoView({ behavior: "smooth" });
+  }
   }
   prevBtn.addEventListener("click", function () { showPeriod(currentIndex - 1, true); });
   nextBtn.addEventListener("click", function () { showPeriod(currentIndex + 1, true); });
   showPeriod(0, false);
-  void splitTitle;
 
   // ---- Map ----
   var listEl = document.getElementById("place-list");
@@ -140,4 +157,51 @@
     mapEl.textContent = "La carte n'a pas pu être chargée. Choisissez une ville dans la liste pour voir ses informations.";
   }
   selectPlace(selected, false);
+
+  // ---- Navigation : section active, ombre, retour en haut ----
+  var nav = document.getElementById("nav");
+  var toTop = document.getElementById("to-top");
+  var links = Array.prototype.slice.call(document.querySelectorAll("#nav-links a"));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+  var yearEl = document.getElementById("year");
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+  function onScroll() {
+    var y = window.scrollY || window.pageYOffset;
+    if (nav) nav.classList.toggle("scrolled", y > 8);
+    if (toTop) {
+      var show = y > 600;
+      toTop.hidden = false;
+      toTop.classList.toggle("visible", show);
+      toTop.setAttribute("aria-hidden", show ? "false" : "true");
+      toTop.tabIndex = show ? 0 : -1;
+    }
+    var navH = nav ? nav.offsetHeight : 0;
+    var active = -1;
+    sections.forEach(function (sec, i) {
+      if (sec && sec.getBoundingClientRect().top - navH - 40 <= 0) active = i;
+    });
+    if ((window.innerHeight + y) >= document.documentElement.scrollHeight - 4) active = sections.length - 1;
+    links.forEach(function (a, i) {
+      if (i === active) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    });
+    if (active > -1) {
+      var li = links[active].parentNode;
+      var ul = li.parentNode;
+      if (ul.scrollWidth > ul.clientWidth) {
+        var left = li.offsetLeft - (ul.clientWidth - li.offsetWidth) / 2;
+        if (Math.abs(ul.scrollLeft - left) > 4) ul.scrollTo({ left: left, behavior: "smooth" });
+      }
+    }
+  }
+  var ticking = false;
+  window.addEventListener("scroll", function () {
+    if (!ticking) { ticking = true; window.requestAnimationFrame(function () { onScroll(); ticking = false; }); }
+  }, { passive: true });
+  window.addEventListener("resize", onScroll);
+  if (toTop) toTop.addEventListener("click", function () {
+    var brand = document.querySelector(".brand");
+    if (brand) setTimeout(function () { brand.focus({ preventScroll: true }); }, 400);
+  });
+  onScroll();
 })();
